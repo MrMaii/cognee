@@ -4,7 +4,7 @@ from uuid import UUID
 from sqlalchemy.inspection import inspect
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy import JSON, Column, Table, select, delete, MetaData, func, text
+from sqlalchemy import JSON, Column, Index, Table, select, delete, MetaData, func, text
 from sqlalchemy import exc
 from sqlalchemy.exc import DBAPIError, ProgrammingError
 from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
@@ -383,8 +383,18 @@ class PGVectorAdapter(SQLAlchemyAdapter, VectorDBInterface):
                 await session.commit()
 
     async def create_vector_index(self, index_name: str, index_property_name: str):
-        """Create the underlying index collection (table) for the given name/property pair."""
-        await self.create_collection(f"{index_name}_{index_property_name}")
+        """Create the vector collection and its cosine HNSW index."""
+        collection_name = f"{index_name}_{index_property_name}"
+        await self.create_collection(collection_name)
+        table = await self.get_table(collection_name)
+        ann_index = Index(
+            f"idx_{collection_name}_vector_hnsw",
+            table.c.vector,
+            postgresql_using="hnsw",
+            postgresql_ops={"vector": "vector_cosine_ops"},
+        )
+        async with self.engine.begin() as connection:
+            await connection.run_sync(ann_index.create, checkfirst=True)
 
     async def index_data_points(
         self, index_name: str, index_property_name: str, data_points: list[DataPoint]
