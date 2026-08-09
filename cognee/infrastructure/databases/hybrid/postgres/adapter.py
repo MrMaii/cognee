@@ -31,7 +31,6 @@ if TYPE_CHECKING:
     from cognee.infrastructure.databases.vector.pgvector.PGVectorAdapter import PGVectorAdapter
 from cognee.modules.storage.utils import JSONEncoder
 from cognee.modules.graph.models.EdgeType import EdgeType
-from cognee.modules.graph.utils.prepare_edges_for_storage import get_edge_retrieval_text
 
 logger = get_logger()
 
@@ -412,12 +411,7 @@ class PostgresHybridAdapter(GraphDBInterface, VectorDBInterface):
         now = datetime.now(timezone.utc)
 
         # Collect edge type counts for EdgeType vector indexing
-        edge_texts = []
-        for edge in edges:
-            props = edge[3] if len(edge) > 3 and edge[3] else {}
-            edge_text = get_edge_retrieval_text(props.get("edge_text"), edge[2])
-            if edge_text:
-                edge_texts.append(edge_text)
+        edge_texts = [edge[2] for edge in edges if edge[2]]
 
         edge_type_counts = Counter(edge_texts)
 
