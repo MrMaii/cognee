@@ -10,7 +10,7 @@ export default function getSkills(
   datasetId: string,
   includeInactive = false,
 ): Promise<Skill[]> {
-  const params = new URLSearchParams({ dataset_id: datasetId });
+  const params = new URLSearchParams({ dataset_id: datasetId, limit: "1000" });
   if (includeInactive) params.set("include_inactive", "true");
 
   return instance
