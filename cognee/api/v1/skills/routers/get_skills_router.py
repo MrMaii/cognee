@@ -128,9 +128,21 @@ def get_skills_router() -> APIRouter:
                 **({"dataset_id": payload.dataset_id} if payload.dataset_id else {}),
             )
             return jsonable_encoder(result.to_dict())
+        except ValueError as exc:
+            logger.warning("invalid skill payload: %s", exc)
+            return JSONResponse(
+                status_code=400,
+                content={"error": "Invalid skill", "detail": str(exc)},
+            )
         except Exception as exc:
             logger.error("ingest skill failed: %s", exc, exc_info=True)
-            return JSONResponse(status_code=409, content={"error": "Failed to ingest skill"})
+            return JSONResponse(
+                status_code=500,
+                content={
+                    "error": "Skill ingestion failed",
+                    "detail": f"{type(exc).__name__}: {exc}",
+                },
+            )
 
     @router.get(
         "/",
