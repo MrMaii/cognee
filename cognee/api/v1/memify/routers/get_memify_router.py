@@ -23,8 +23,15 @@ class MemifyPayloadDTO(InDTO):
     extraction_tasks: Optional[List[str]] = Field(
         default=None,
         examples=[[]],
+        deprecated=True,
+        description="Reserved for SDK Task instances; task names are not supported by the HTTP API.",
     )
-    enrichment_tasks: Optional[List[str]] = Field(default=None, examples=[[]])
+    enrichment_tasks: Optional[List[str]] = Field(
+        default=None,
+        examples=[[]],
+        deprecated=True,
+        description="Reserved for SDK Task instances; task names are not supported by the HTTP API.",
+    )
     data: Optional[str] = Field(default=None)
     dataset_name: Optional[str] = Field(default=None)
     # Note: Literal is needed for Swagger use
@@ -55,8 +62,8 @@ def get_memify_router() -> APIRouter:
         Provided tasks and data will be arranged to run the Cognee pipeline and execute graph enrichment/creation.
 
         ## Request Parameters
-        - **extractionTasks** Optional[List[str]]: List of available Cognee Tasks to execute for graph/data extraction.
-        - **enrichmentTasks** Optional[List[str]]: List of available Cognee Tasks to handle enrichment of provided graph/data from extraction tasks.
+        - **extractionTasks** Optional[List[str]]: Reserved for SDK Task instances; task names are not supported by the HTTP API.
+        - **enrichmentTasks** Optional[List[str]]: Reserved for SDK Task instances; task names are not supported by the HTTP API.
         - **data** Optional[List[str]]: The data to ingest. Can be any text data when custom extraction and enrichment tasks are used.
               Data provided here will be forwarded to the first extraction task in the pipeline as input.
               If no data is provided the whole graph (or subgraph if node_name/node_type is specified) will be forwarded
@@ -94,6 +101,15 @@ def get_memify_router() -> APIRouter:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 content=ErrorResponse(
                     error="Either datasetId or datasetName must be provided.",
+                ).model_dump(),
+            )
+
+        if payload.extraction_tasks or payload.enrichment_tasks:
+            return JSONResponse(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                content=ErrorResponse(
+                    error="Task selection is not supported by the HTTP API.",
+                    detail="Use the Python SDK with Task instances instead.",
                 ).model_dump(),
             )
 

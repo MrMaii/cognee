@@ -379,6 +379,27 @@ class TestMemifyEndpoint:
         resp = client.post("/memify", json={})
         assert resp.status_code == 400
 
+    def test_memify_task_selection_returns_422(self, client, monkeypatch):
+        import cognee.modules.memify as memify_pkg
+
+        memify = AsyncMock()
+        monkeypatch.setattr(memify_pkg, "memify", memify)
+
+        resp = client.post(
+            "/memify",
+            json={
+                "dataset_name": "test_dataset",
+                "enrichment_tasks": ["apply_frequency_weights"],
+            },
+        )
+
+        assert resp.status_code == 422
+        assert resp.json() == {
+            "error": "Task selection is not supported by the HTTP API.",
+            "detail": "Use the Python SDK with Task instances instead.",
+        }
+        memify.assert_not_awaited()
+
     def test_memify_pipeline_errored_returns_500(self, client):
         import cognee.modules.memify as memify_pkg
 
