@@ -1836,7 +1836,7 @@ class LadybugAdapter(GraphDBInterface):
 
         except Exception as e:
             logger.error(f"Failed to check edges in batch: {e}")
-            return []
+            raise
 
     async def add_edge(
         self,
