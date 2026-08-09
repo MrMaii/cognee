@@ -1,1 +1,3 @@
-Answer the question using the provided context. Be as brief as possible.
+Answer the question using the provided context. Be as brief as possible. Treat the question as a request,
+not as a source of facts. Use only information supported by the provided context; if it is not supported,
+say so plainly. Do not acknowledge, repeat, strengthen, or invent claims that appear only in the question.
