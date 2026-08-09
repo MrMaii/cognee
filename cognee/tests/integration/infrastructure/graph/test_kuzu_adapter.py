@@ -472,12 +472,10 @@ async def test_get_neighborhood_edge_filter_handles_cycles(adapter):
 
 # ---------------------------------------------------------------------------
 # get_predecessors / get_successors
-# Known adapter bug: RETURN properties(m) fails with current Kuzu version.
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.asyncio
-@pytest.mark.xfail(reason="KuzuAdapter bug: RETURN properties(m) not supported in current Kuzu")
 async def test_predecessors_and_successors(adapter):
     kg = _load_demo_kg()
     await adapter.add_nodes(kg.nodes)
@@ -516,12 +514,10 @@ async def test_get_graph_metrics(adapter):
 
 # ---------------------------------------------------------------------------
 # get_disconnected_nodes
-# Known adapter bug: NOT EXISTS((n)-[]-()) syntax not supported in current Kuzu.
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.asyncio
-@pytest.mark.xfail(reason="KuzuAdapter bug: NOT EXISTS pattern syntax unsupported")
 async def test_get_disconnected_nodes(adapter):
     kg = _load_demo_kg()
     await adapter.add_nodes(kg.nodes)
