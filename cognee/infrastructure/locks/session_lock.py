@@ -10,7 +10,7 @@ Two primitives:
 * ``try_acquire_improve_lock(session_id)`` /
   ``release_improve_lock(session_id)`` — non-blocking claim for
   long-running ``improve()`` calls. The claim is atomic: a
-  registry-wide ``asyncio.Lock`` protects a set of held keys, and
+  registry-wide ``asyncio.Lock`` protects timestamps for held keys, and
   the check-and-add happens inside that critical section so two
   callers can't both see "free" and both think they won.
 
@@ -20,6 +20,8 @@ are factored so that's a local change.
 """
 
 import asyncio
+import os
+import time
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
@@ -65,12 +67,22 @@ async def session_lock(session_id: str, op: str = "write") -> AsyncGenerator[Non
 # asyncio.Lock has no ``acquire_nowait`` on current Python, and the
 # obvious ``if lock.locked(): ... await lock.acquire()`` pattern is
 # racy — two coroutines can both observe "free" at the check before
-# either reaches the acquire. Use a plain set guarded by a
-# registry-wide lock instead: the check-and-add happens inside the
+# either reaches the acquire. Use timestamps guarded by a
+# registry-wide lock instead: the check-and-record happens inside the
 # registry lock's critical section, so the test is atomic.
 
-_improving_sessions: set[str] = set()
+_improving_sessions: dict[str, float] = {}
 _improve_registry_lock = asyncio.Lock()
+
+
+def _improve_lock_ttl() -> float:
+    try:
+        ttl = float(os.environ.get("COGNEE_IMPROVE_LOCK_TTL", ""))
+        if ttl > 0:
+            return ttl
+    except ValueError:
+        pass
+    return 1800.0
 
 
 async def try_acquire_improve_lock(session_id: str) -> bool:
@@ -78,16 +90,28 @@ async def try_acquire_improve_lock(session_id: str) -> bool:
 
     Returns ``True`` iff we got it. The caller MUST call
     ``release_improve_lock`` when done (use try/finally). Returns
-    ``False`` immediately when another task already holds the lock —
-    callers should no-op rather than wait.
+    ``False`` immediately when another task already holds the lock.
+    Claims older than the configured TTL are reclaimed so a crashed
+    worker cannot block the session forever.
     """
     if not session_id:
         return True  # no-op sessions don't need exclusion
 
+    now = time.monotonic()
     async with _improve_registry_lock:
-        if session_id in _improving_sessions:
-            return False
-        _improving_sessions.add(session_id)
+        held_since = _improving_sessions.get(session_id)
+        if held_since is not None:
+            age = now - held_since
+            ttl = _improve_lock_ttl()
+            if age < ttl:
+                return False
+            logger.warning(
+                "Reclaiming stale improve lock for session '%s' (%.0fs old > TTL %.0fs)",
+                session_id,
+                age,
+                ttl,
+            )
+        _improving_sessions[session_id] = now
         return True
 
 
@@ -96,4 +120,4 @@ async def release_improve_lock(session_id: str) -> None:
     if not session_id:
         return
     async with _improve_registry_lock:
-        _improving_sessions.discard(session_id)
+        _improving_sessions.pop(session_id, None)
