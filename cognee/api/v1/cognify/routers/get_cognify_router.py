@@ -299,7 +299,9 @@ def get_cognify_router() -> APIRouter:
         access_token = websocket.cookies.get(os.getenv("AUTH_TOKEN_COOKIE_NAME", "auth_token"))
 
         try:
-            secret = os.getenv("FASTAPI_USERS_JWT_SECRET", "super_secret")
+            secret = os.getenv("FASTAPI_USERS_JWT_SECRET")
+            if not secret:
+                raise RuntimeError("FASTAPI_USERS_JWT_SECRET must be set before starting auth")
 
             strategy = DefaultJWTStrategy(secret, lifetime_seconds=3600)
 
