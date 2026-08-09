@@ -2,6 +2,7 @@
 
 import json
 import asyncio
+import re
 from uuid import UUID
 from textwrap import dedent
 from neo4j import AsyncSession
@@ -2109,21 +2110,31 @@ class Neo4jAdapter(GraphDBInterface):
 
             A tuple containing filtered nodes and edges based on the specified criteria.
         """
+        if not attribute_filters or not attribute_filters[0]:
+            return [], []
+
         where_clauses = []
-        for attribute, values in attribute_filters[0].items():
-            values_str = ", ".join(
-                f"'{value}'" if isinstance(value, str) else str(value) for value in values
-            )
-            where_clauses.append(f"n.{attribute} IN [{values_str}]")
+        query_params = {}
+        for index, (attribute, values) in enumerate(attribute_filters[0].items()):
+            if not isinstance(attribute, str) or not re.fullmatch(
+                r"[A-Za-z_][A-Za-z0-9_]*", attribute
+            ):
+                raise ValueError(f"Invalid graph attribute name: {attribute!r}")
+
+            parameter_name = f"filter_{index}"
+            where_clauses.append(f"n.`{attribute}` IN ${parameter_name}")
+            query_params[parameter_name] = values
 
         where_clause = " AND ".join(where_clauses)
+        edge_source_where_clause = where_clause
+        edge_target_where_clause = where_clause.replace("n.`", "m.`")
 
         query_nodes = f"""
         MATCH (n)
         WHERE {where_clause}
         RETURN n.id AS id, labels(n) AS labels, properties(n) AS properties
         """
-        result_nodes = await self.query(query_nodes)
+        result_nodes = await self.query(query_nodes, query_params)
 
         nodes = [
             (
@@ -2135,10 +2146,10 @@ class Neo4jAdapter(GraphDBInterface):
 
         query_edges = f"""
         MATCH (n)-[r]->(m)
-        WHERE {where_clause} AND {where_clause.replace("n.", "m.")}
+        WHERE {edge_source_where_clause} AND {edge_target_where_clause}
         RETURN n.id AS source, m.id AS target, TYPE(r) AS type, properties(r) AS properties
         """
-        result_edges = await self.query(query_edges)
+        result_edges = await self.query(query_edges, query_params)
 
         edges = []
         for record in result_edges:
