@@ -243,13 +243,24 @@ class SqlCacheAdapter(CacheDBInterface):
         await session.execute(text("SELECT pg_advisory_xact_lock(:lock_id)"), {"lock_id": lock_id})
 
     async def _refresh_session_ttl(self, session, table, user_id: str, session_id: str) -> None:
-        """Slide the whole session's expiry forward (Redis EXPIRE-on-write parity)."""
+        """Slide a session's expiry forward when its window is half consumed.
+
+        New rows already receive a fresh expiry. Delaying the bulk refresh avoids
+        rewriting every session row on every append while preserving sliding TTL
+        behavior for active sessions.
+        """
         if not self._ttl_enabled():
             return
+        now = self._now()
+        expires_at = now + timedelta(seconds=self.session_ttl_seconds)
+        refresh_after = now + timedelta(seconds=self.session_ttl_seconds / 2)
         await session.execute(
             update(table)
-            .where(self._session_filter(table, user_id, session_id))
-            .values(expires_at=self._session_expiry())
+            .where(
+                self._session_filter(table, user_id, session_id),
+                or_(table.c.expires_at.is_(None), table.c.expires_at <= refresh_after),
+            )
+            .values(expires_at=expires_at)
         )
 
     async def _purge_session_expired(self, session, table, user_id: str, session_id: str) -> None:
