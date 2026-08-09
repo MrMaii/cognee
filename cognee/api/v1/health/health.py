@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from typing import Dict
 from enum import Enum
 from pydantic import BaseModel
+from uuid import uuid4
 
 from cognee.version import get_cognee_version
 from cognee.shared.logging_utils import get_logger
@@ -148,7 +149,6 @@ class HealthChecker:
         """Check file storage health."""
         start_time = time.time()
         try:
-            import os
             from cognee.infrastructure.files.storage.get_file_storage import get_file_storage
             from cognee.base_config import get_base_config
 
@@ -158,18 +158,14 @@ class HealthChecker:
             # Determine provider
             provider = "s3" if base_config.data_root_directory.startswith("s3://") else "local"
 
-            # Test storage accessibility - for local storage, just check directory exists
-            if provider == "local":
-                os.makedirs(base_config.data_root_directory, exist_ok=True)
-                # Simple write/read test
-                test_file = os.path.join(base_config.data_root_directory, "health_check_test")
-                with open(test_file, "w") as f:
-                    f.write("test")
-                os.remove(test_file)
-            else:
-                # For S3, test basic operations
-                test_path = "health_check_test"
-                await storage.store(test_path, BytesIO(b"test"))
+            # Use an invocation-specific key so concurrent probes and user files are isolated.
+            test_path = f".cognee_health_check_{uuid4().hex}"
+            try:
+                await storage.store(test_path, BytesIO(b"test"), overwrite=False)
+                async with storage.open(test_path, "rb") as test_file:
+                    if test_file.read() != b"test":
+                        raise IOError("Storage test returned unexpected data")
+            finally:
                 await storage.remove(test_path)
 
             response_time = int((time.time() - start_time) * 1000)
