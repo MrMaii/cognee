@@ -17,6 +17,7 @@ async def build_entities(
     entity_hits: list[Any],
     max_edges_per_entity: int,
     edge_ranks: Optional[dict[str, int]] = None,
+    node_names: Optional[list[str]] = None,
 ):
     if not entity_hits:
         return []
@@ -34,7 +35,7 @@ async def build_entities(
         )
         return entities
 
-    connections_by_entity_id = _partition_neighborhood(entity_ids, nodes, edges)
+    connections_by_entity_id = _partition_neighborhood(entity_ids, nodes, edges, node_names)
     for entity in entities:
         entity["edges"] = _edge_bullets_from_connections(
             connections_by_entity_id.get(entity["id"], []),
@@ -45,7 +46,10 @@ async def build_entities(
 
 
 def _partition_neighborhood(
-    entity_ids: list[str], nodes: list[Any], edges: list[Any]
+    entity_ids: list[str],
+    nodes: list[Any],
+    edges: list[Any],
+    node_names: Optional[list[str]] = None,
 ) -> dict[str, list[tuple[dict, dict, dict]]]:
     """Rebuild per-entity (source, edge, target) connection triples from the flat one-hop
     subgraph returned by get_neighborhood; drops neighbor-to-neighbor edges."""
@@ -59,6 +63,17 @@ def _partition_neighborhood(
         if not isinstance(edge, (list, tuple)) or len(edge) < 3:
             continue
         source_id, target_id = str(edge[0]), str(edge[1])
+        if node_names and (
+            (
+                source_id not in entity_ids
+                and not _belongs_to_node_set(nodes_by_id.get(source_id), node_names)
+            )
+            or (
+                target_id not in entity_ids
+                and not _belongs_to_node_set(nodes_by_id.get(target_id), node_names)
+            )
+        ):
+            continue
         properties = edge[3] if len(edge) > 3 and isinstance(edge[3], dict) else {}
         triple = (
             nodes_by_id.get(source_id, {"id": source_id}),
@@ -70,6 +85,16 @@ def _partition_neighborhood(
         if target_id in connections and target_id != source_id:
             connections[target_id].append(triple)
     return connections
+
+
+def _belongs_to_node_set(node: Optional[dict], node_names: list[str]) -> bool:
+    """Keep scoped neighborhood edges inside the requested node sets."""
+    if not node:
+        return False
+    memberships = node.get("belongs_to_set")
+    if isinstance(memberships, str):
+        memberships = [memberships]
+    return bool(memberships and any(name in memberships for name in node_names))
 
 
 def format_entities(entities: list[dict]) -> str:

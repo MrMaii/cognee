@@ -194,6 +194,7 @@ class HybridRetriever(BaseRetriever):
             entity_hits,
             self.max_edges_per_entity,
             edge_rank_by_id(edge_hits),
+            self.node_name,
         )
         return entities, self._select_facts(edge_hits, entities)
 
