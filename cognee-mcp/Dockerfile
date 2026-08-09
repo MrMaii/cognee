@@ -23,6 +23,7 @@ ENV UV_LINK_MODE=copy
 
 # Set build argument
 ARG DEBUG
+ARG COGNEE_VERSION
 
 # Set environment variable based on the build argument
 ENV DEBUG=${DEBUG}
@@ -53,6 +54,12 @@ COPY ./cognee-mcp /app
 COPY --from=app-bundle /build/cognee-mcp/src/app_bundles /app/src/app_bundles
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-editable
+
+# Release builds pass the freshly published Cognee version. The lockfile can
+# lag behind a release, so refresh the direct package after the locked sync.
+RUN if [ -n "$COGNEE_VERSION" ]; then \
+      uv pip install --python /app/.venv/bin/python "cognee==${COGNEE_VERSION}"; \
+    fi
 
 FROM python:3.12-slim-bookworm
 
