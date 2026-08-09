@@ -406,6 +406,13 @@ async def test_get_latest_qa_backward_compat(adapter):
 
 
 @pytest.mark.asyncio
+async def test_last_n_zero_returns_empty_list(adapter):
+    await adapter.create_qa_entry("u1", "s1", "Q1", "C1", "A1", qa_id="id1")
+
+    assert await adapter.get_latest_qa_entries("u1", "s1", last_n=0) == []
+
+
+@pytest.mark.asyncio
 async def test_get_qa_entries_by_ids_returns_matching_rows_in_chronological_order(adapter):
     await adapter.create_qa_entry("u1", "s1", "Q1", "C1", "A1", qa_id="id1")
     await adapter.create_qa_entry("u1", "s1", "Q2", "C2", "A2", qa_id="id2")

@@ -628,3 +628,10 @@ async def test_empty_session_returns_empty_list_for_all_last_n(adapter):
     assert await adapter.get_latest_qa_entries("u1", "missing", last_n=1) == []
     assert await adapter.get_latest_qa_entries("u1", "missing", last_n=5) == []
     assert await adapter.get_all_qa_entries("u1", "missing") == []
+
+
+@pytest.mark.asyncio
+async def test_last_n_zero_returns_empty_list(adapter):
+    await adapter.create_qa_entry("u1", "s1", "Q1", "C1", "A1", qa_id="id1")
+
+    assert await adapter.get_latest_qa_entries("u1", "s1", last_n=0) == []

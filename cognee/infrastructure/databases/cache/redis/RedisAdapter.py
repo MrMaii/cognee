@@ -332,6 +332,8 @@ class RedisAdapter(CacheDBInterface):
         SQL/FS adapters and the declared return type; the last_n=1 fast path must
         not leak None).
         """
+        if last_n <= 0:
+            return []
         session_key = self._session_key(user_id, session_id)
         if last_n == 1:
             data = await self.async_redis.lindex(session_key, -1)
